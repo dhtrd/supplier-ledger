@@ -1,4 +1,6 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { errorMessage, reportError } from '../../../core/errors';
+import { fb } from '../../../core/firebase';
 import { Link, useParams } from 'react-router-dom';
 import { useReady } from '../../../core/session';
 import { ErrorBox, Loading } from '../../../core/Shell';
@@ -17,6 +19,9 @@ import { VoucherTemplate } from '../../templates/ui/VoucherTemplate';
 import { confirmDoc, voucherDoc } from '../../templates/ui/docModel';
 import { useDocTemplate } from '../../templates/ui/useDocTemplate';
 import { useFullLogo } from '../../accounts/ui/useFullLogo';
+import { signedBody } from '../../templates/domain/signedBody';
+import { getLink, type SignLink } from '../../signing/data/signLinksRepo';
+import type { Entry } from '../../ledger/domain/types';
 import { can } from '../../users/domain/types';
 import './print.css';
 
@@ -52,24 +57,40 @@ export function VoucherPrintPage() {
   const tpl = useDocTemplate(accountId, found?.type === 'confirm' ? 'confirm' : 'voucher');
   // Printed with the original logo, not the account's small copy.
   const fullLogo = useFullLogo(accountId, ledger.account?.logo ?? null);
+  const signed = useSignedLink(found);
 
   if (ledger.error) return <ErrorBox message={ledger.error} />;
   if (ledger.account === undefined || ledger.entries === undefined) return <Loading />;
   const account = ledger.account && { ...ledger.account, logo: fullLogo };
-  if (row && tpl.template === undefined) return <Loading />;
+  if (row && (tpl.template === undefined || signed.link === undefined)) return <Loading />;
   const showBal = can.seeBalances(profile.role);
   if (account && row && tpl.template) {
-    const t = tpl.template;
+    // Signed: the current look, but the words (and payer name) that were signed.
+    const isConfirm = row.entry.type === 'confirm';
+    const payerName = signed.link?.payerName || settings.payerName;
+    const body = signed.error
+      ? null
+      : signedBody(
+          isConfirm ? 'confirm' : 'voucher',
+          { signed: !!row.entry.signature, linkTemplate: signed.link?.template ?? null },
+          {
+            accountName: account.name,
+            payerName,
+            date: row.entry.date,
+            balance: row.entry.confirmBalance ?? 0,
+          },
+        );
+    const t = body === null ? tpl.template : { ...tpl.template, body };
     const sheet =
       row.entry.type === 'confirm' ? (
-        <ConfirmTemplate t={t} doc={confirmDoc(account, row.entry, settings.payerName)} />
+        <ConfirmTemplate t={t} doc={confirmDoc(account, row.entry, payerName)} />
       ) : isCashPayment(row.entry) ? (
         <VoucherTemplate
           t={t}
           doc={voucherDoc(
             account,
             row.entry,
-            settings.payerName,
+            payerName,
             showBal
               ? `${formatAmount(Math.abs(row.balance))} ${SIDE_LABEL[balanceSide(row.balance)]}`
               : null,
@@ -80,6 +101,11 @@ export function VoucherPrintPage() {
       return (
         <>
           <PrintToolbar back={`/a/${accountId}`} />
+          {signed.error && (
+            <div className="banner banner-warn no-print" role="alert">
+              تعذّر قراءة النص الذي وُقّع عليه ({signed.error})؛ يظهر نص النموذج الحالي.
+            </div>
+          )}
           <div className="print-stage">{sheet}</div>
         </>
       );
@@ -257,4 +283,32 @@ function Side({
       <div style={{ fontWeight: plain ? 400 : 600, overflowWrap: 'anywhere' }}>{value}</div>
     </div>
   );
+}
+
+/**
+ * The signing link of a signed entry (undefined while loading). Unsigned or
+ * migrated entries have none: null at once.
+ */
+function useSignedLink(e: Entry | undefined): { link: SignLink | null | undefined; error: string } {
+  const id = e?.signature ? e.signLinkId : null;
+  const [state, setState] = useState<{ id: string; link: SignLink | null; error: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    getLink(fb().db, id)
+      .then((link) => alive && setState({ id, link, error: '' }))
+      .catch((err: unknown) => {
+        reportError('signed-link', err);
+        if (alive) setState({ id, link: null, error: errorMessage(err) });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  if (!e) return { link: undefined, error: '' };
+  if (!id) return { link: null, error: '' };
+  if (!state || state.id !== id) return { link: undefined, error: '' };
+  return { link: state.link, error: state.error };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_BODY,
   DOC_KINDS,
   LAYOUTS,
   LIMITS,
@@ -12,6 +13,7 @@ import {
   validateTemplate,
 } from '../../src/features/templates/domain/template';
 import { templatesFromDoc } from '../../src/features/templates/data/templatesRepo';
+import { signedBody } from '../../src/features/templates/domain/signedBody';
 
 describe('template layouts', () => {
   it('has the approved counts: statement 5, confirmation 15, voucher 15', () => {
@@ -137,5 +139,37 @@ describe('templatesFromDoc (shared listener, performance audit 2026-12-20)', () 
     expect(templatesFromDoc({ voucher: v, confirm: { layout: 'nope' }, updatedBy: 'x' })).toEqual({
       voucher: v,
     });
+  });
+});
+
+describe('signedBody: a signed document keeps the text that was signed (owner, 2026-12-20)', () => {
+  const entry = {
+    accountName: 'مؤسسة النور',
+    payerName: 'شركة الضبيبي',
+    date: '2026-12-01',
+    balance: 150000,
+  };
+  it('uses the text of the template the link carried', () => {
+    const old = { ...defaultTemplate('confirm'), body: 'نص قديم {الرصيد} {التاريخ} {الجهة}' };
+    expect(signedBody('confirm', { signed: true, linkTemplate: old }, entry)).toBe(old.body);
+    expect(
+      signedBody(
+        'voucher',
+        { signed: true, linkTemplate: { ...defaultTemplate('voucher'), body: 'استلمنا {المبلغ}' } },
+        entry,
+      ),
+    ).toBe('استلمنا {المبلغ}');
+  });
+  it('signed without a template: the default wording the signer saw', () => {
+    const c = signedBody('confirm', { signed: true, linkTemplate: null }, entry)!;
+    expect(c).toContain('نقرّ نحن «مؤسسة النور»');
+    expect(c).toContain('1,500');
+    expect(c).not.toContain('{');
+    expect(signedBody('voucher', { signed: true, linkTemplate: null }, entry)).toBe(
+      DEFAULT_BODY.voucher,
+    );
+  });
+  it('not signed: no override (the current template text applies)', () => {
+    expect(signedBody('confirm', { signed: false, linkTemplate: null }, entry)).toBeNull();
   });
 });
