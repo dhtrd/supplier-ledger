@@ -8,7 +8,7 @@ import { displayDate, formatDateTime } from '../../../shared/lib/dates';
 import { formatAmount } from '../../../shared/lib/money';
 import { Icon } from '../../../shared/ui/Icon';
 import { ENTRY_LABEL, type EntryType } from '../../ledger/domain/types';
-import { listUsers } from '../../users/data/usersRepo';
+import { sharedUsers } from '../../users/data/usersRepo';
 import { can } from '../../users/domain/types';
 import { listAudit, type AuditAction, type AuditItem } from '../data/settingsRepo';
 import { DOC_KINDS, DOC_LABEL, layoutOf, type DocKind } from '../../templates/domain/template';
@@ -42,7 +42,7 @@ export function AuditPage() {
 
   useEffect(() => {
     const { db } = fb();
-    Promise.all([listAudit(db), listUsers(db)])
+    Promise.all([listAudit(db), sharedUsers(db)])
       .then(([a, u]) => {
         setItems(a);
         setNames(Object.fromEntries(u.map((x) => [x.id, x.name])));

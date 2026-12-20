@@ -35,7 +35,8 @@ export function NotificationsPage() {
   };
 
   const open = async (n: AppNotification) => {
-    if (isUnread(n, user.uid)) await read([n.id]);
+    // Open at once; «read» is saved in the background (an error still shows).
+    if (isUnread(n, user.uid)) void read([n.id]);
     // A deleted entry is no longer in the statement: it lives in the trash.
     navigate(
       n.kind === 'delete' || n.kind === 'accountDelete'

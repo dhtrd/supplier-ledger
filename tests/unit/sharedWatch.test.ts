@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sharedWatch, stopAllSharedWatches } from '../../src/shared/lib/sharedWatch';
+import {
+  KEEP_ALIVE_MS,
+  sharedOnce,
+  sharedWatch,
+  stopAllSharedWatches,
+} from '../../src/shared/lib/sharedWatch';
 
 afterEach(() => {
   stopAllSharedWatches();
@@ -116,5 +121,43 @@ describe('sharedWatch', () => {
     );
     stopAllSharedWatches();
     expect(s.stops).toBe(2);
+  });
+});
+
+describe('sharedOnce (performance audit 2026-12-20, rule 3)', () => {
+  it('answers from an open listener without starting another', async () => {
+    const { s, start } = source();
+    const seen: number[] = [];
+    const stop = sharedWatch(
+      'once',
+      start,
+      (v) => seen.push(v),
+      () => {},
+    );
+    s.push(7);
+    await expect(sharedOnce('once', start)).resolves.toBe(7);
+    expect(s.starts).toBe(1);
+    stop();
+  });
+
+  it('starts the listener when none is open and keeps it alive afterwards', async () => {
+    vi.useFakeTimers();
+    const { s, start } = source();
+    const p = sharedOnce('once2', start);
+    s.push(3);
+    await expect(p).resolves.toBe(3);
+    expect([s.starts, s.stops]).toEqual([1, 0]);
+    // A second reader within the keep-alive window reuses it.
+    await expect(sharedOnce('once2', start)).resolves.toBe(3);
+    expect(s.starts).toBe(1);
+    vi.advanceTimersByTime(KEEP_ALIVE_MS + 1);
+    expect(s.stops).toBe(1);
+  });
+
+  it('rejects with the listener error', async () => {
+    const { s, start } = source();
+    const p = sharedOnce('once3', start);
+    s.fail(new Error('denied'));
+    await expect(p).rejects.toThrow('denied');
   });
 });

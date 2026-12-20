@@ -1,3 +1,4 @@
+import { sharedOnce } from '../../../shared/lib/sharedWatch';
 import { cleanText } from '../../../shared/lib/text';
 import {
   Bytes,
@@ -23,7 +24,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { AppError } from '../../../core/errors';
-import { bool, bytes, str } from '../../../shared/lib/firestore';
+import { bool, bytes, keepUnchanged, str } from '../../../shared/lib/firestore';
 import { balanceSide, formatAmount, SIDE_LABEL } from '../../../shared/lib/money';
 import { addNotification } from '../../notifications/data/notificationsRepo';
 import { readTotals, ZERO_TOTALS } from '../domain/totals';
@@ -67,7 +68,32 @@ export function watchAllAccounts(
   next: (rows: Account[]) => void,
   fail: (e: unknown) => void,
 ): () => void {
-  return onSnapshot(collection(db, 'accounts'), (s) => next(s.docs.map(toAccount)), fail);
+  let known = new Map<string, Account>();
+  return onSnapshot(
+    collection(db, 'accounts'),
+    (s) => {
+      const changed = new Set(s.docChanges().map((c) => c.doc.id));
+      const byId = new Map(s.docs.map((d) => [d.id, d]));
+      const { list, map } = keepUnchanged(
+        known,
+        s.docs.map((d) => d.id),
+        changed,
+        (id) => toAccount(byId.get(id)!),
+      );
+      known = map;
+      next(list);
+    },
+    fail,
+  );
+}
+
+/**
+ * Every account from the shared live list (managers), so the users, trash and
+ * template screens do not download all accounts again (performance audit
+ * 2026-12-20, rule 3). Same key as the accounts list screen.
+ */
+export function sharedAllAccounts(db: Firestore): Promise<Account[]> {
+  return sharedOnce<Account[]>('accounts:all', (n, f) => watchAllAccounts(db, n, f));
 }
 
 /** Data-entry users read their assigned accounts one by one (they cannot list). */

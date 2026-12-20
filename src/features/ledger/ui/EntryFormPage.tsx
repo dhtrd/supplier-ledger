@@ -752,7 +752,8 @@ const dashed = {
 };
 
 function Thumb({ img, onRemove }: { img: PreparedImage; onRemove: () => void }) {
-  const url = useBlobUrl(img.data, img.mime);
+  // The small preview, not the 1800 px original, in a 72 px box.
+  const url = useBlobUrl(img.thumb, img.mime);
   return (
     <span
       style={{

@@ -38,6 +38,8 @@ export function AccountFormPage() {
   /** The logo is still being compressed: saving now would drop it. */
   const [logoBusy, setLogoBusy] = useState(false);
   const [initial, setInitial] = useState('');
+  /** Running balance from the account doc (spares the archive card a server sum). */
+  const [balance, setBalance] = useState<number | undefined>(undefined);
   const desktop = useDesktop();
 
   useEffect(() => {
@@ -49,6 +51,7 @@ export function AccountFormPage() {
         setForm(f);
         setLogo(a.logo);
         setArchivedFlag(a.archived);
+        setBalance(a.totals?.balance);
         setInitial(fingerprint(f, a.logo));
         setLoaded(true);
       })
@@ -116,7 +119,13 @@ export function AccountFormPage() {
   };
 
   const archiveCard = id ? (
-    <ArchiveCard id={id} name={form.name} archived={archived} onChange={setArchivedFlag} />
+    <ArchiveCard
+      id={id}
+      name={form.name}
+      archived={archived}
+      balance={balance}
+      onChange={setArchivedFlag}
+    />
   ) : null;
 
   const logoBlock = (

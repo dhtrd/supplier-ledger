@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { errorMessage, reportError } from '../../../core/errors';
 import { fb } from '../../../core/firebase';
 import { useReady } from '../../../core/session';
-import { ErrorBox, Loading } from '../../../core/Shell';
+import { ErrorBox } from '../../../core/Shell';
+import { SkeletonRows } from '../../../shared/ui/Skeleton';
 import { balanceSide, formatAmount, SIDE_LABEL } from '../../../shared/lib/money';
 import { searchKey } from '../../../shared/lib/text';
 import { useBlobUrl } from '../../../shared/ui/hooks';
@@ -257,7 +258,7 @@ export function AccountsPage() {
       {error ? (
         <ErrorBox message={error} onRetry={retry} />
       ) : !rows ? (
-        <Loading />
+        <SkeletonRows count={8} />
       ) : (
         <>
           <div

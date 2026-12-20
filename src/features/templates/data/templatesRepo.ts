@@ -3,6 +3,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  onSnapshot,
   runTransaction,
   serverTimestamp,
   type Firestore,
@@ -20,16 +21,35 @@ import {
 
 const ref = (db: Firestore, accountId: string) => doc(db, 'templates', accountId);
 
-/** The account's templates; a missing kind means «the current document». */
-export async function getTemplates(db: Firestore, accountId: string): Promise<AccountTemplates> {
-  const s = await getDoc(ref(db, accountId));
-  if (!s.exists()) return {};
+/** The valid templates in a stored doc (undefined = no doc). */
+export function templatesFromDoc(d: Record<string, unknown> | undefined): AccountTemplates {
   const out: AccountTemplates = {};
+  if (!d) return out;
   for (const k of DOC_KINDS) {
-    const t = parseTemplate(k, s.get(k));
+    const t = parseTemplate(k, d[k]);
     if (t) out[k] = t;
   }
   return out;
+}
+
+/** The account's templates; a missing kind means «the current document». */
+export async function getTemplates(db: Firestore, accountId: string): Promise<AccountTemplates> {
+  const s = await getDoc(ref(db, accountId));
+  return templatesFromDoc(s.exists() ? s.data() : undefined);
+}
+
+/** Live templates of one account (print pages share it; see useDocTemplate). */
+export function watchTemplates(
+  db: Firestore,
+  accountId: string,
+  next: (t: AccountTemplates) => void,
+  fail: (e: unknown) => void,
+): () => void {
+  return onSnapshot(
+    ref(db, accountId),
+    (s) => next(templatesFromDoc(s.exists() ? s.data() : undefined)),
+    fail,
+  );
 }
 
 /** The stored map exactly as written (the rules compare the link's copy with it). */

@@ -1,48 +1,55 @@
 import { VersionWatcher } from './VersionWatcher';
-import { NotificationsPage } from '../features/notifications/ui/NotificationsPage';
-import { TrashPage } from '../features/trash/ui/TrashPage';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
+import { lazyPage } from './lazyPage';
+import { PageErrorBoundary } from './PageErrorBoundary';
+import { reportError } from './errors';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LoginPage } from '../features/auth/ui/LoginPage';
 import { AccountsPage } from '../features/accounts/ui/AccountsPage';
-import { StatementPage } from '../features/ledger/ui/StatementPage';
-import { SignPage } from '../features/signing/ui/SignPage';
 import { ToastProvider } from '../shared/ui/Toast';
 import { firebase } from './firebase';
 import { logout, SessionProvider, useSession, type ReadySession } from './session';
 import { LockScreen } from '../features/quickUnlock/ui/LockScreen';
 import { useIdleLock } from '../features/quickUnlock/ui/useIdleLock';
 import { IdleGuard } from './IdleGuard';
+import { NotificationsProvider } from '../features/notifications/ui/NotificationsProvider';
 import { Loading, Shell } from './Shell';
 
 // Less-used screens load on demand to keep the first load small on phones.
-const AccountFormPage = lazy(() =>
-  import('../features/accounts/ui/AccountFormPage').then((m) => ({ default: m.AccountFormPage })),
+// The public signing page too: suppliers open it from WhatsApp on mobile data,
+// and staff never need its code (performance audit 2026-12-20, rule 15).
+const SignPage = lazyPage(() => import('../features/signing/ui/SignPage'), 'SignPage');
+// The statement is the main working screen, but not needed to sign in or show
+// the accounts list: it downloads on demand and is fetched ahead once signed in.
+const loadStatement = () => import('../features/ledger/ui/StatementPage');
+const StatementPage = lazyPage(loadStatement, 'StatementPage');
+const TrashPage = lazyPage(() => import('../features/trash/ui/TrashPage'), 'TrashPage');
+const NotificationsPage = lazyPage(
+  () => import('../features/notifications/ui/NotificationsPage'),
+  'NotificationsPage',
 );
-const EntryFormPage = lazy(() =>
-  import('../features/ledger/ui/EntryFormPage').then((m) => ({ default: m.EntryFormPage })),
+const AccountFormPage = lazyPage(
+  () => import('../features/accounts/ui/AccountFormPage'),
+  'AccountFormPage',
 );
-const UsersPage = lazy(() =>
-  import('../features/users/ui/UsersPage').then((m) => ({ default: m.UsersPage })),
+const EntryFormPage = lazyPage(
+  () => import('../features/ledger/ui/EntryFormPage'),
+  'EntryFormPage',
 );
-const SettingsPage = lazy(() =>
-  import('../features/settings/ui/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+const UsersPage = lazyPage(() => import('../features/users/ui/UsersPage'), 'UsersPage');
+const SettingsPage = lazyPage(() => import('../features/settings/ui/SettingsPage'), 'SettingsPage');
+const TemplateEditorPage = lazyPage(
+  () => import('../features/templates/ui/TemplateEditorPage'),
+  'TemplateEditorPage',
 );
-const TemplateEditorPage = lazy(() =>
-  import('../features/templates/ui/TemplateEditorPage').then((m) => ({
-    default: m.TemplateEditorPage,
-  })),
+const AuditPage = lazyPage(() => import('../features/settings/ui/AuditPage'), 'AuditPage');
+const VoucherPrintPage = lazyPage(
+  () => import('../features/vouchers/ui/VoucherPrintPage'),
+  'VoucherPrintPage',
 );
-const AuditPage = lazy(() =>
-  import('../features/settings/ui/AuditPage').then((m) => ({ default: m.AuditPage })),
-);
-const VoucherPrintPage = lazy(() =>
-  import('../features/vouchers/ui/VoucherPrintPage').then((m) => ({ default: m.VoucherPrintPage })),
-);
-const StatementPrintPage = lazy(() =>
-  import('../features/vouchers/ui/StatementPrintPage').then((m) => ({
-    default: m.StatementPrintPage,
-  })),
+const StatementPrintPage = lazyPage(
+  () => import('../features/vouchers/ui/StatementPrintPage'),
+  'StatementPrintPage',
 );
 
 export function App() {
@@ -54,7 +61,22 @@ export function App() {
         <VersionWatcher />
         <Routes>
           {/* Public: opened by the recipient from WhatsApp, no login. */}
-          <Route path="/s/:token" element={<SignPage />} />
+          <Route
+            path="/s/:token"
+            element={
+              <PageErrorBoundary>
+                <Suspense
+                  fallback={
+                    <Centered>
+                      <Loading label="جارٍ فتح الرابط…" />
+                    </Centered>
+                  }
+                >
+                  <SignPage />
+                </Suspense>
+              </PageErrorBoundary>
+            }
+          />
           <Route
             path="*"
             element={
@@ -118,6 +140,15 @@ function Private() {
 
 function SignedIn({ s }: { s: ReadySession }) {
   const idle = useIdleLock(s);
+  const { pathname } = useLocation();
+  // Fetch the statement screen ahead while the user looks at the list, so
+  // opening an account does not wait for it.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      loadStatement().catch((e) => reportError('prefetch-statement', e));
+    }, 1500);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <IdleGuard
       idleMinutes={s.settings.idleMinutes}
@@ -126,28 +157,33 @@ function SignedIn({ s }: { s: ReadySession }) {
       onExpire={idle.onExpire}
       onActivity={idle.onActivity}
     >
-      <Suspense fallback={<Loading />}>
-        <Routes>
-          <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path="/print/voucher/:accountId/:entryId" element={<VoucherPrintPage />} />
-          <Route path="/print/statement/:accountId" element={<StatementPrintPage />} />
-          <Route element={<Shell />}>
-            <Route index element={<AccountsPage />} />
-            <Route path="/a/new" element={<AccountFormPage />} />
-            <Route path="/a/:id" element={<StatementPage />} />
-            <Route path="/a/:id/edit" element={<AccountFormPage />} />
-            <Route path="/a/:id/templates" element={<TemplateEditorPage />} />
-            <Route path="/a/:id/entry/new" element={<EntryFormPage />} />
-            <Route path="/a/:id/entry/:entryId" element={<EntryFormPage />} />
-            <Route path="/users" element={<UsersPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/audit" element={<AuditPage />} />
-            <Route path="/trash" element={<TrashPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
-      </Suspense>
+      {/* Above every route: going to a print page and back keeps the listener. */}
+      <NotificationsProvider>
+        <PageErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="/login" element={<Navigate to="/" replace />} />
+              <Route path="/print/voucher/:accountId/:entryId" element={<VoucherPrintPage />} />
+              <Route path="/print/statement/:accountId" element={<StatementPrintPage />} />
+              <Route element={<Shell />}>
+                <Route index element={<AccountsPage />} />
+                <Route path="/a/new" element={<AccountFormPage />} />
+                <Route path="/a/:id" element={<StatementPage />} />
+                <Route path="/a/:id/edit" element={<AccountFormPage />} />
+                <Route path="/a/:id/templates" element={<TemplateEditorPage />} />
+                <Route path="/a/:id/entry/new" element={<EntryFormPage />} />
+                <Route path="/a/:id/entry/:entryId" element={<EntryFormPage />} />
+                <Route path="/users" element={<UsersPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/audit" element={<AuditPage />} />
+                <Route path="/trash" element={<TrashPage />} />
+                <Route path="/notifications" element={<NotificationsPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </PageErrorBoundary>
+      </NotificationsProvider>
     </IdleGuard>
   );
 }

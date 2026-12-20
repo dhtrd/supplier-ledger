@@ -48,7 +48,7 @@ export function VoucherPrintPage() {
   const row = statement.rows.find((r) => r.entry.id === entryId);
   const found = row?.entry;
   // The supplier's current template, signed documents included.
-  const tpl = useDocTemplate(accountId, found?.type === 'confirm' ? 'confirm' : 'voucher', !!found);
+  const tpl = useDocTemplate(accountId, found?.type === 'confirm' ? 'confirm' : 'voucher');
 
   if (ledger.error) return <ErrorBox message={ledger.error} />;
   if (ledger.account === undefined || ledger.entries === undefined) return <Loading />;

@@ -11,6 +11,7 @@ import {
   sideWord,
   validateTemplate,
 } from '../../src/features/templates/domain/template';
+import { templatesFromDoc } from '../../src/features/templates/data/templatesRepo';
 
 describe('template layouts', () => {
   it('has the approved counts: statement 5, confirmation 15, voucher 15', () => {
@@ -126,5 +127,15 @@ describe('fillText', () => {
     const pieces = fillText('<b>{غير}</b> {المورد}', { المورد: '<img src=x>' });
     expect(pieces.map((p) => p.text).join('')).toBe('<b>{غير}</b> <img src=x>');
     expect(pieces.find((p) => p.value)?.text).toBe('<img src=x>');
+  });
+});
+
+describe('templatesFromDoc (shared listener, performance audit 2026-12-20)', () => {
+  it('keeps valid kinds, drops broken ones, and a missing doc means none', () => {
+    const v = normalizeTemplate('voucher', defaultTemplate('voucher', 'v03'));
+    expect(templatesFromDoc(undefined)).toEqual({});
+    expect(templatesFromDoc({ voucher: v, confirm: { layout: 'nope' }, updatedBy: 'x' })).toEqual({
+      voucher: v,
+    });
   });
 });
