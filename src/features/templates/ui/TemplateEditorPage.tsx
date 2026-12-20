@@ -8,7 +8,7 @@ import { useDesktop } from '../../../shared/ui/hooks';
 import { Icon } from '../../../shared/ui/Icon';
 import { useToast } from '../../../shared/ui/Toast';
 import { useFormShortcuts } from '../../../shared/ui/useFormShortcuts';
-import { getAccounts, listAllAccounts } from '../../accounts/data/accountsRepo';
+import { getAccounts, sharedAllAccounts } from '../../accounts/data/accountsRepo';
 import type { Account } from '../../accounts/domain/types';
 import { can } from '../../users/domain/types';
 import { getTemplates, saveTemplate } from '../data/templatesRepo';
@@ -730,7 +730,7 @@ function CopyFrom({
     setOpen(true);
     if (accounts) return;
     try {
-      const rows = await listAllAccounts(fb().db);
+      const rows = await sharedAllAccounts(fb().db);
       setAccounts(
         rows
           .filter((a) => a.id !== accountId && !a.deleted)

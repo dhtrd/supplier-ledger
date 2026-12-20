@@ -39,24 +39,33 @@ async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   }
 }
 
-/**
- * Re-encodes a photo to WebP (JPEG where WebP encoding is unsupported) under
- * `maxBytes`, shrinking the dimensions/quality step by step. Re-encoding also
- * strips EXIF metadata such as GPS location.
- */
-export async function compressImage(
-  input: Blob,
-  { maxBytes = 300 * 1024, maxSide = 1800 }: { maxBytes?: number; maxSide?: number } = {},
-): Promise<CompressedImage> {
+type Decoded = ImageBitmap | HTMLImageElement;
+
+/** Checks the type and size, converts HEIC if needed, and decodes once. */
+async function decodeChecked(input: Blob): Promise<Decoded> {
   if (!isApprovedImage(input as Blob & { name?: string })) throw new AppError(UNAPPROVED_IMAGE);
   if (input.size > MAX_INPUT) throw new AppError('الصورة أكبر من 25 ميغابايت.');
   const file = await decodable(input);
-  let img: ImageBitmap | HTMLImageElement;
   try {
-    img = await decode(file);
+    return await decode(file);
   } catch {
     throw new AppError('تعذّر قراءة الصورة. جرّب صورة أخرى.');
   }
+}
+
+/** Frees a decoded photo now (a 12 MP photo holds ~48 MB until then). */
+function release(img: Decoded): void {
+  if ('close' in img) img.close();
+}
+
+/**
+ * Re-encodes a decoded photo to WebP (JPEG where WebP encoding is unsupported)
+ * under `maxBytes`, shrinking the dimensions/quality step by step.
+ */
+async function encode(
+  img: Decoded,
+  { maxBytes = 300 * 1024, maxSide = 1800 }: { maxBytes?: number; maxSide?: number } = {},
+): Promise<CompressedImage> {
   const w0 = img.width;
   const h0 = img.height;
   let side = Math.min(maxSide, Math.max(w0, h0));
@@ -86,6 +95,23 @@ export async function compressImage(
   throw new AppError('تعذّر ضغط الصورة إلى الحجم المسموح.');
 }
 
+/**
+ * Re-encodes a photo to WebP (JPEG where WebP encoding is unsupported) under
+ * `maxBytes`, shrinking the dimensions/quality step by step. Re-encoding also
+ * strips EXIF metadata such as GPS location.
+ */
+export async function compressImage(
+  input: Blob,
+  opts: { maxBytes?: number; maxSide?: number } = {},
+): Promise<CompressedImage> {
+  const img = await decodeChecked(input);
+  try {
+    return await encode(img, opts);
+  } finally {
+    release(img);
+  }
+}
+
 export interface PreparedPhoto {
   /** Original for viewing/printing (≤ 300 KB). */
   data: Uint8Array;
@@ -94,12 +120,20 @@ export interface PreparedPhoto {
   mime: CompressedImage['mime'];
 }
 
-/** Original + thumbnail in one step (the thumbnail stays in Firestore). */
+/**
+ * Original + thumbnail in one step (the thumbnail stays in Firestore). The
+ * photo is decoded once for both and freed right after (performance audit
+ * 2026-12-20, rule 6).
+ */
 export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
-  const src = await decodable(file);
-  const original = await compressImage(src);
-  const thumb = await compressImage(src, { maxBytes: 40 * 1024, maxSide: 480 });
-  return { data: original.data, thumb: thumb.data, mime: original.mime };
+  const img = await decodeChecked(file);
+  try {
+    const original = await encode(img);
+    const thumb = await encode(img, { maxBytes: 40 * 1024, maxSide: 480 });
+    return { data: original.data, thumb: thumb.data, mime: original.mime };
+  } finally {
+    release(img);
+  }
 }
 
 /**
@@ -117,7 +151,7 @@ export async function decodable(file: Blob): Promise<Blob> {
     /* not natively supported: convert below */
   }
   try {
-    const { heicTo } = await import('heic-to');
+    const { heicTo } = await import('heic-to/csp');
     return await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 });
   } catch {
     throw new AppError(

@@ -8,11 +8,11 @@ import { displayDate, formatDateTime } from '../../../shared/lib/dates';
 import { formatAmount } from '../../../shared/lib/money';
 import { Icon } from '../../../shared/ui/Icon';
 import { useToast } from '../../../shared/ui/Toast';
-import { listAllAccounts, setAccountDeleted } from '../../accounts/data/accountsRepo';
+import { setAccountDeleted, sharedAllAccounts } from '../../accounts/data/accountsRepo';
 import type { Account } from '../../accounts/domain/types';
 import { listTrash, restoreEntry, type TrashItem } from '../../ledger/data/entriesRepo';
 import { entryTitle } from '../../notifications/domain/notification';
-import { listUsers } from '../../users/data/usersRepo';
+import { sharedUsers } from '../../users/data/usersRepo';
 import { can } from '../../users/domain/types';
 
 /** «سلة المهملات»: every deleted entry; restore brings it back as it was. */
@@ -29,7 +29,7 @@ export function TrashPage() {
 
   const load = useCallback(() => {
     const { db } = fb();
-    Promise.all([listTrash(db), listAllAccounts(db), listUsers(db)])
+    Promise.all([listTrash(db), sharedAllAccounts(db), sharedUsers(db)])
       .then(([t, a, u]) => {
         setItems(t);
         setAccounts(Object.fromEntries(a.map((x) => [x.id, x.name])));

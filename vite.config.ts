@@ -12,6 +12,9 @@ function cspFor(appCheck: boolean): string {
     "default-src 'self'",
     `script-src 'self'${g}`,
     "style-src 'self' 'unsafe-inline'",
+    // iPhone HEIC photos: the converter (heic-to/csp) runs in a worker made from
+    // a blob: URL (owner approval 2026-12-20, performance audit item C).
+    "worker-src 'self' blob:",
     "img-src 'self' data: blob:",
     // data: = the tiny unicode-range subsets inlined by the Arabic font package.
     "font-src 'self' data:",

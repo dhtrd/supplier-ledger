@@ -24,3 +24,14 @@ export function shouldReloadFor(id: string, now: number, guard: string | null): 
   const [gid, at] = guard.split('@');
   return gid !== id || now - Number(at) > RETRY_AFTER_MS;
 }
+
+/** Guard id of the reload made when a screen's code could not be downloaded. */
+export const CHUNK_RELOAD_ID = 'chunk';
+
+/**
+ * A screen's code failed to download — after a new version the old file names
+ * are gone. Reload once (online) to get the new index.html; never loop.
+ */
+export function shouldReloadForChunk(online: boolean, guard: string | null, now: number): boolean {
+  return online && shouldReloadFor(CHUNK_RELOAD_ID, now, guard);
+}

@@ -75,6 +75,41 @@ export function sharedWatch<T>(
   };
 }
 
+/**
+ * The current value of a shared listener, for screens that only need it once
+ * (users, trash, copying a template): answers from the open listener if there
+ * is one, otherwise starts it and leaves it open for the next screen.
+ */
+export function sharedOnce<T>(
+  key: string,
+  start: (next: Next<T>, fail: Fail) => () => void,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let done = false;
+    // Set once sharedWatch returns; the value may arrive before that.
+    const handle: { stop?: () => void } = {};
+    const finish = () => {
+      done = true;
+      handle.stop?.();
+    };
+    handle.stop = sharedWatch<T>(
+      key,
+      start,
+      (v) => {
+        if (done) return;
+        finish();
+        resolve(v);
+      },
+      (e) => {
+        if (done) return;
+        finish();
+        reject(e);
+      },
+    );
+    if (done) handle.stop();
+  });
+}
+
 /** Closes every listener now (sign-out, before the local cache is wiped). */
 export function stopAllSharedWatches(): void {
   for (const s of slots.values()) {

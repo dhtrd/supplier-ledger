@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { errorMessage, reportError } from '../../../core/errors';
 import { useReady } from '../../../core/session';
-import { ErrorBox, Loading } from '../../../core/Shell';
+import { ErrorBox } from '../../../core/Shell';
+import { StatementSkeleton } from '../../../shared/ui/Skeleton';
 import {
   displayDate,
   isIsoDate,
@@ -73,7 +74,8 @@ export function StatementPage() {
   if (ledger.account?.archived && !can.archiveAccounts(profile.role))
     return <ErrorBox message="هذا الحساب مؤرشف. راجع الإدارة لإعادته." />;
   if (ledger.error) return <ErrorBox message={ledger.error} />;
-  if (ledger.account === undefined || ledger.entries === undefined) return <Loading />;
+  if (ledger.account === undefined || ledger.entries === undefined)
+    return <StatementSkeleton name={ledger.account?.name} />;
   if (ledger.account === null)
     return <ErrorBox message="الحساب غير موجود أو لا تملك صلاحية عليه." />;
   const account = ledger.account;

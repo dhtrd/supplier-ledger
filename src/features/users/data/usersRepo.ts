@@ -1,3 +1,4 @@
+import { sharedOnce } from '../../../shared/lib/sharedWatch';
 import { cleanText } from '../../../shared/lib/text';
 import {
   createUserWithEmailAndPassword,
@@ -42,12 +43,23 @@ export function watchProfile(
   return onSnapshot(doc(db, 'users', uid), (s) => next(s.exists() ? toProfile(s) : null), fail);
 }
 
+const ROLE_ORDER: Record<Role, number> = { owner: 0, admin: 1, entry: 2 };
+const sortUsers = (u: UserProfile[]) =>
+  u.sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.name.localeCompare(b.name, 'ar'));
+
 export async function listUsers(db: Firestore): Promise<UserProfile[]> {
   const snap = await getDocs(collection(db, 'users'));
-  const order: Record<Role, number> = { owner: 0, admin: 1, entry: 2 };
-  return snap.docs
-    .map(toProfile)
-    .sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name, 'ar'));
+  return sortUsers(snap.docs.map(toProfile));
+}
+
+/**
+ * Users from one shared live listener (managers): the users, audit and trash
+ * screens no longer re-read them on every visit (performance audit 2026-12-20).
+ */
+export function sharedUsers(db: Firestore): Promise<UserProfile[]> {
+  return sharedOnce<UserProfile[]>('users:all', (next, fail) =>
+    onSnapshot(collection(db, 'users'), (s) => next(sortUsers(s.docs.map(toProfile))), fail),
+  ).then((u) => [...u]);
 }
 
 export interface UserInput {

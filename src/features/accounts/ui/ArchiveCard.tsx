@@ -12,11 +12,14 @@ export function ArchiveCard({
   id,
   name,
   archived,
+  balance,
   onChange,
 }: {
   id: string;
   name: string;
   archived: boolean;
+  /** The account's running balance when already known (no server sum needed). */
+  balance?: number;
   onChange: (archived: boolean) => void;
 }) {
   const { user, profile } = useReady();
@@ -27,6 +30,7 @@ export function ArchiveCard({
   if (!can.archiveAccounts(profile.role)) return null;
 
   const ask = async () => {
+    if (balance !== undefined) return setConfirmBalance(balance);
     setBusy(true);
     try {
       setConfirmBalance((await accountTotals(fb().db, id)).balance);

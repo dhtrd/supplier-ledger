@@ -6,9 +6,9 @@ import { useReady } from '../../../core/session';
 import { ErrorBox, Loading } from '../../../core/Shell';
 import { Sheet } from '../../../shared/ui/Sheet';
 import { useToast } from '../../../shared/ui/Toast';
-import { listAccounts } from '../../accounts/data/accountsRepo';
+import { sharedAllAccounts } from '../../accounts/data/accountsRepo';
 import type { Account } from '../../accounts/domain/types';
-import { createUser, listUsers, renameSelf, sendReset, updateUser } from '../data/usersRepo';
+import { createUser, renameSelf, sendReset, sharedUsers, updateUser } from '../data/usersRepo';
 import {
   can,
   validatePassword,
@@ -39,11 +39,11 @@ export function UsersPage() {
   useEffect(() => {
     let alive = true;
     const { db } = fb();
-    Promise.all([listUsers(db), listAccounts(db)])
+    Promise.all([sharedUsers(db), sharedAllAccounts(db)])
       .then(async ([u, a]) => {
         if (!alive) return;
         setUsers(u);
-        setAccounts(a.sort((x, y) => x.name.localeCompare(y.name, 'ar')));
+        setAccounts(a.filter((x) => !x.deleted).sort((x, y) => x.name.localeCompare(y.name, 'ar')));
         if (profile.role === 'owner') {
           const counts = await Promise.all(u.map((x) => getFailures(db, x.email)));
           if (alive) setFails(Object.fromEntries(u.map((x, i) => [x.id, counts[i] ?? 0])));
