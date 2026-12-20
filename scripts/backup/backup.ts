@@ -35,6 +35,7 @@ import { encryptText } from '../../src/shared/lib/backupCrypto.ts';
 import { fileStamp, todayRiyadh } from '../../src/shared/lib/dates.ts';
 import { encode, type Snapshot } from './snapshot.ts';
 import { syncTotals } from '../lib/totals.ts';
+import { logoStats, logoStatsLine } from '../lib/logoStats.ts';
 
 const COLLECTIONS = [
   'users',
@@ -113,6 +114,8 @@ runMain(async () => {
         for (const d of (await acc.ref.collection(sub).get()).docs)
           snapshot.docs[d.ref.path] = encode(d.data());
     }
+    // Logo sizes for the speed audit's phase 2 (numbers only: public log).
+    console.log(logoStatsLine(logoStats(accounts.map((a) => a.data()))));
     const json = JSON.stringify(snapshot);
     const envelope = await encryptText(json, { key });
     // Riyadh date folder; on-demand copies carry a 12-hour time stamp.

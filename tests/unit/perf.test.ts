@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keepUnchanged } from '../../src/shared/lib/firestore';
+import { logoStats, logoStatsLine } from '../../scripts/lib/logoStats';
 
 describe('keepUnchanged (performance audit 2026-12-20, rule 11)', () => {
   it('reuses the objects of documents that did not change, in the new order', () => {
@@ -32,5 +33,28 @@ describe('keepUnchanged (performance audit 2026-12-20, rule 11)', () => {
   it('builds a document missing from the previous map even if not reported changed', () => {
     const { list } = keepUnchanged(new Map(), ['x'], new Set(), (id) => ({ id }));
     expect(list).toEqual([{ id: 'x' }]);
+  });
+});
+
+describe('logoStats (phase 2 sizing, numbers only for the public log)', () => {
+  it('counts accounts, logos, total and largest size; trashed accounts too', () => {
+    const s = logoStats([
+      { logo: new Uint8Array(40_000) },
+      { logo: new Uint8Array(1_000), deleted: true },
+      { logo: null },
+      {},
+      { logo: 'not bytes' },
+    ]);
+    expect(s).toEqual({
+      accounts: 5,
+      live: 4,
+      logos: 2,
+      bytes: 41_000,
+      largest: 40_000,
+      over6k: 1,
+    });
+    expect(logoStatsLine(s)).toBe(
+      'logos: 5 accounts (4 live), 2 logos, 40 KB total, largest 39 KB, 1 over 6 KB',
+    );
   });
 });
