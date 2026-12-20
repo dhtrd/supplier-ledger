@@ -27,6 +27,9 @@ export const GROUP_LABEL: Record<AccountGroup, string> = {
 };
 
 export const LOGO_MAX_BYTES = 81_920;
+/** Small copy kept on the account for lists and signing links (speed audit phase 2). */
+export const LOGO_SMALL_MAX_BYTES = 6_144;
+export const LOGO_SMALL_SIDE = 128;
 
 export interface AccountForm {
   name: string;

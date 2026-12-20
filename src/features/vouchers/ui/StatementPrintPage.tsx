@@ -16,6 +16,7 @@ import { PrintToolbar } from './VoucherPrintPage';
 import { StatementTemplate } from '../../templates/ui/StatementTemplate';
 import { statementDoc } from '../../templates/ui/docModel';
 import { useDocTemplate } from '../../templates/ui/useDocTemplate';
+import { useFullLogo } from '../../accounts/ui/useFullLogo';
 import './print.css';
 
 /** Statement for print / «Save as PDF»: oldest first with the opening balance (owner's rule for exports). */
@@ -37,11 +38,13 @@ export function StatementPrintPage() {
   }, [entries, from, to]);
 
   const tpl = useDocTemplate(accountId, 'statement');
+  // Printed with the original logo, not the account's small copy.
+  const fullLogo = useFullLogo(accountId, ledger.account?.logo ?? null);
 
   if (ledger.error) return <ErrorBox message={ledger.error} />;
   if (ledger.account === undefined || ledger.entries === undefined || tpl.template === undefined)
     return <Loading />;
-  const account = ledger.account;
+  const account = ledger.account && { ...ledger.account, logo: fullLogo };
   if (!account) return <ErrorBox message="الحساب غير موجود." />;
   const back = `/a/${accountId}?from=${statement.range.from}&to=${statement.range.to}`;
   if (tpl.template)

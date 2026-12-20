@@ -6,16 +6,18 @@ import { errorMessage, reportError } from '../../../core/errors';
 import { fb } from '../../../core/firebase';
 import { useReady } from '../../../core/session';
 import { ErrorBox, Loading } from '../../../core/Shell';
-import { compressImage, IMAGE_ACCEPT } from '../../../shared/lib/image';
+import { IMAGE_ACCEPT, prepareLogo } from '../../../shared/lib/image';
 import { Icon } from '../../../shared/ui/Icon';
 import { Logo } from '../../../shared/ui/Logo';
 import { useToast } from '../../../shared/ui/Toast';
 import { can } from '../../users/domain/types';
-import { createAccount, getAccounts, updateAccount } from '../data/accountsRepo';
+import { createAccount, getAccounts, updateAccount, type LogoChange } from '../data/accountsRepo';
 import { ArchiveCard } from './ArchiveCard';
 import {
   GROUP_LABEL,
   LOGO_MAX_BYTES,
+  LOGO_SMALL_MAX_BYTES,
+  LOGO_SMALL_SIDE,
   validateAccountForm,
   type AccountForm,
   type AccountGroup,
@@ -30,6 +32,8 @@ export function AccountFormPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<AccountForm>({ name: '', phone: '', group: 'suppliers' });
   const [logo, setLogo] = useState<Uint8Array | null>(null);
+  /** The original of a newly picked logo (undefined = unchanged, null = removed). */
+  const [logoFull, setLogoFull] = useState<Uint8Array | null | undefined>(undefined);
   const [archived, setArchivedFlag] = useState(false);
   const [loaded, setLoaded] = useState(isNew);
   const [loadError, setLoadError] = useState('');
@@ -81,8 +85,12 @@ export function AccountFormPage() {
     if (!file) return;
     setLogoBusy(true);
     try {
-      const img = await compressImage(file, { maxBytes: LOGO_MAX_BYTES - 1024, maxSide: 400 });
-      setLogo(img.data);
+      const img = await prepareLogo(file, {
+        full: { maxBytes: LOGO_MAX_BYTES - 1024, maxSide: 400 },
+        small: { maxBytes: LOGO_SMALL_MAX_BYTES - 256, maxSide: LOGO_SMALL_SIDE },
+      });
+      setLogo(img.small.data);
+      setLogoFull(img.full.data);
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -101,12 +109,15 @@ export function AccountFormPage() {
     setBusy(true);
     try {
       const { db } = fb();
+      const change: LogoChange | null = logo
+        ? { small: logo, ...(logoFull ? { full: logoFull } : {}) }
+        : null;
       if (id) {
-        await updateAccount(db, user.uid, id, form, logo);
+        await updateAccount(db, user.uid, id, form, change);
         toast.info('حُفظت بيانات الحساب.');
         navigate(`/a/${id}`, { replace: true });
       } else {
-        const newId = await createAccount(db, user.uid, form, logo);
+        const newId = await createAccount(db, user.uid, form, change);
         toast.info('أُضيف الحساب.');
         navigate(`/a/${newId}`, { replace: true });
       }
@@ -131,13 +142,20 @@ export function AccountFormPage() {
   const logoBlock = (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <Logo data={logo} size={88} placeholder="شعار الحساب" />
+        <Logo data={logoFull ?? logo} size={88} placeholder="شعار الحساب" />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()}>
             {logo ? 'تغيير الشعار' : 'إضافة شعار'}
           </button>
           {logo && (
-            <button type="button" className="btn btn-sm btn-quiet" onClick={() => setLogo(null)}>
+            <button
+              type="button"
+              className="btn btn-sm btn-quiet"
+              onClick={() => {
+                setLogo(null);
+                setLogoFull(null);
+              }}
+            >
               إزالة الشعار
             </button>
           )}

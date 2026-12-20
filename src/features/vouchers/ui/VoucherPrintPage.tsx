@@ -18,6 +18,7 @@ import { ConfirmTemplate } from '../../templates/ui/ConfirmTemplate';
 import { VoucherTemplate } from '../../templates/ui/VoucherTemplate';
 import { confirmDoc, voucherDoc } from '../../templates/ui/docModel';
 import { useDocTemplate } from '../../templates/ui/useDocTemplate';
+import { useFullLogo } from '../../accounts/ui/useFullLogo';
 import { signedBody } from '../../templates/domain/signedBody';
 import { getLink, type SignLink } from '../../signing/data/signLinksRepo';
 import type { Entry } from '../../ledger/domain/types';
@@ -54,11 +55,13 @@ export function VoucherPrintPage() {
   const found = row?.entry;
   // The supplier's current template, signed documents included.
   const tpl = useDocTemplate(accountId, found?.type === 'confirm' ? 'confirm' : 'voucher');
+  // Printed with the original logo, not the account's small copy.
+  const fullLogo = useFullLogo(accountId, ledger.account?.logo ?? null);
   const signed = useSignedLink(found);
 
   if (ledger.error) return <ErrorBox message={ledger.error} />;
   if (ledger.account === undefined || ledger.entries === undefined) return <Loading />;
-  const account = ledger.account;
+  const account = ledger.account && { ...ledger.account, logo: fullLogo };
   if (row && (tpl.template === undefined || signed.link === undefined)) return <Loading />;
   const showBal = can.seeBalances(profile.role);
   if (account && row && tpl.template) {

@@ -79,7 +79,7 @@ describe('accounts', () => {
       as('admin'),
       'admin',
       { name: 'مورد جديد', phone: '٠٥٥٠٠٠٠٠٠١', group: 'customers' },
-      new Uint8Array(1000),
+      { small: new Uint8Array(1000), full: new Uint8Array(5000) },
     );
     await updateAccount(
       as('owner'),

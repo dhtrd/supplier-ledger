@@ -33,6 +33,7 @@ import {
   type DocKind,
   type DocTemplate,
 } from '../domain/template';
+import { useFullLogo } from '../../accounts/ui/useFullLogo';
 import { ConfirmTemplate } from './ConfirmTemplate';
 import { loadFont } from './fonts';
 import type { DocAccount } from './parts';
@@ -74,6 +75,8 @@ export function TemplateEditorPage() {
   const [busy, setBusy] = useState(false);
   const [askReset, setAskReset] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  // The preview shows the logo as it prints (the original).
+  const fullLogo = useFullLogo(id, account?.logo ?? null);
 
   useEffect(() => {
     if (!id || !can.manageAccounts(profile.role)) return;
@@ -162,7 +165,7 @@ export function TemplateEditorPage() {
     }
   };
 
-  const docAccount: DocAccount = { name: account.name, phone: account.phone, logo: account.logo };
+  const docAccount: DocAccount = { name: account.name, phone: account.phone, logo: fullLogo };
   const settingsPane = (
     <div className="te-settings stack">
       {!draft ? (

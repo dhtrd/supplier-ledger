@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keepUnchanged } from '../../src/shared/lib/firestore';
+import { needsSmallLogo, shrinkLogo } from '../../scripts/lib/logoShrink';
 import { logoStats, logoStatsLine } from '../../scripts/lib/logoStats';
 
 describe('keepUnchanged (performance audit 2026-12-20, rule 11)', () => {
@@ -33,6 +34,29 @@ describe('keepUnchanged (performance audit 2026-12-20, rule 11)', () => {
   it('builds a document missing from the previous map even if not reported changed', () => {
     const { list } = keepUnchanged(new Map(), ['x'], new Set(), (id) => ({ id }));
     expect(list).toEqual([{ id: 'x' }]);
+  });
+});
+
+describe('shrinkLogo (phase 2 migration)', () => {
+  it('turns a 400 px logo into a WebP of 128 px or less within 6 KB', async () => {
+    const sharp = (await import('sharp')).default;
+    // A busy picture (noise) is the hard case for the size limit.
+    const raw = Buffer.alloc(400 * 400 * 3);
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 7919) % 251;
+    const big = await sharp(raw, { raw: { width: 400, height: 400, channels: 3 } })
+      .webp({ quality: 90 })
+      .toBuffer();
+    expect(big.byteLength).toBeGreaterThan(6144);
+    const small = await shrinkLogo(new Uint8Array(big));
+    expect(small.byteLength).toBeLessThanOrEqual(6144);
+    const meta = await sharp(Buffer.from(small)).metadata();
+    expect(meta.format).toBe('webp');
+    expect(Math.max(meta.width ?? 0, meta.height ?? 0)).toBeLessThanOrEqual(128);
+  });
+  it('knows which accounts need it', () => {
+    expect(needsSmallLogo(new Uint8Array(6145))).toBe(true);
+    expect(needsSmallLogo(new Uint8Array(6144))).toBe(false);
+    expect(needsSmallLogo(null)).toBe(false);
   });
 });
 
