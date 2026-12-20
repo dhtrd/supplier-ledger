@@ -48,6 +48,7 @@ const COLLECTIONS = [
   'backupRequests',
   'notifications',
   'templates',
+  'logos',
 ];
 const RETENTION_DAYS = 30;
 /** Notifications are kept 90 days (approved spec); older ones are in the backups. */

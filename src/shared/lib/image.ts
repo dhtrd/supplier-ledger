@@ -159,3 +159,23 @@ export async function decodable(file: Blob): Promise<Blob> {
     );
   }
 }
+
+/**
+ * An account logo in two sizes from one decode: the original for printing
+ * (≤ `full.maxBytes`, `full.maxSide`) and a small copy for lists and signing
+ * links (speed audit phase 2, owner sheet 2026-12-20).
+ */
+export async function prepareLogo(
+  file: Blob,
+  sizes: {
+    full: { maxBytes: number; maxSide: number };
+    small: { maxBytes: number; maxSide: number };
+  },
+): Promise<{ full: CompressedImage; small: CompressedImage }> {
+  const img = await decodeChecked(file);
+  try {
+    return { full: await encode(img, sizes.full), small: await encode(img, sizes.small) };
+  } finally {
+    release(img);
+  }
+}

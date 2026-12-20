@@ -69,16 +69,21 @@ export async function exportSnapshot(
 
   put(await getDoc(doc(db, 'settings', 'app')));
   put(await getDoc(doc(db, 'counters', 'vouchers')));
+  put(await getDoc(doc(db, 'counters', 'confirmations')));
   if (opts.includeMeta) put(await getDoc(doc(db, 'meta', 'backup')));
   await all('users');
   await all('signLinks');
   await all('auditLog');
   await all('backupRequests');
+  await all('notifications');
   const accounts = await getDocs(collection(db, 'accounts'));
   for (const a of accounts.docs) {
     put(a);
     await all(`accounts/${a.id}/entries`);
     await all(`accounts/${a.id}/attachments`);
+    // One doc per account each (readable by id, not listable).
+    put(await getDoc(doc(db, 'templates', a.id)));
+    put(await getDoc(doc(db, 'logos', a.id)));
   }
   return { version: 1, takenAt: Date.now(), docs };
 }

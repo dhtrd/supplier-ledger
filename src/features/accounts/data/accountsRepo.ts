@@ -2,7 +2,6 @@ import { sharedOnce } from '../../../shared/lib/sharedWatch';
 import { cleanText } from '../../../shared/lib/text';
 import {
   Bytes,
-  addDoc,
   collection,
   count,
   deleteField,
@@ -17,11 +16,11 @@ import {
   runTransaction,
   serverTimestamp,
   sum,
-  updateDoc,
   where,
   writeBatch,
   type DocumentSnapshot,
   type Firestore,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { AppError } from '../../../core/errors';
 import { bool, bytes, keepUnchanged, str } from '../../../shared/lib/firestore';
@@ -167,28 +166,58 @@ export async function accountTotals(db: Firestore, id: string): Promise<AccountT
   return { balance: Math.round(d.balance ?? 0), count: d.count };
 }
 
-function payload(form: AccountForm, logo: Uint8Array | null) {
+/**
+ * A logo to save: the small copy kept on the account (lists, signing links)
+ * and, when a new picture was picked or the logo removed, the original for
+ * printing (`logos/{id}`). `full` undefined = the original is unchanged.
+ * null = no logo (both emptied).
+ */
+export interface LogoChange {
+  small: Uint8Array;
+  full?: Uint8Array;
+}
+
+function payload(form: AccountForm, logo: LogoChange | null) {
   return {
     name: cleanText(form.name),
     phone: storedPhone(form.phone),
     group: form.group,
-    logo: logo ? Bytes.fromUint8Array(logo) : null,
+    logo: logo ? Bytes.fromUint8Array(logo.small) : null,
   };
+}
+
+function writeFullLogo(
+  b: WriteBatch,
+  db: Firestore,
+  uid: string,
+  id: string,
+  logo: LogoChange | null,
+): void {
+  if (logo && logo.full === undefined) return; // unchanged
+  b.set(doc(db, 'logos', id), {
+    data: logo?.full ? Bytes.fromUint8Array(logo.full) : null,
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  });
 }
 
 export async function createAccount(
   db: Firestore,
   uid: string,
   form: AccountForm,
-  logo: Uint8Array | null,
+  logo: LogoChange | null,
 ): Promise<string> {
-  const ref = await addDoc(collection(db, 'accounts'), {
+  const ref = doc(collection(db, 'accounts'));
+  const b = writeBatch(db);
+  b.set(ref, {
     ...payload(form, logo),
     deleted: false,
     ...ZERO_TOTALS,
     createdAt: serverTimestamp(),
     createdBy: uid,
   });
+  if (logo) writeFullLogo(b, db, uid, ref.id, logo);
+  await b.commit();
   return ref.id;
 }
 
@@ -197,13 +226,35 @@ export async function updateAccount(
   uid: string,
   id: string,
   form: AccountForm,
-  logo: Uint8Array | null,
+  logo: LogoChange | null,
 ): Promise<void> {
-  await updateDoc(doc(db, 'accounts', id), {
+  const b = writeBatch(db);
+  b.update(doc(db, 'accounts', id), {
     ...payload(form, logo),
     updatedAt: serverTimestamp(),
     updatedBy: uid,
   });
+  writeFullLogo(b, db, uid, id, logo);
+  await b.commit();
+}
+
+/** The original logo for printing (null = none stored: use the account's copy). */
+export async function getFullLogo(db: Firestore, id: string): Promise<Uint8Array | null> {
+  const s = await getDoc(doc(db, 'logos', id));
+  return s.exists() ? bytes(s.get('data')) : null;
+}
+
+export function watchFullLogo(
+  db: Firestore,
+  id: string,
+  next: (logo: Uint8Array | null) => void,
+  fail: (e: unknown) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, 'logos', id),
+    (s) => next(s.exists() ? bytes(s.get('data')) : null),
+    fail,
+  );
 }
 
 /**

@@ -787,6 +787,21 @@ service cloud.firestore {
       }
     }
 
+    // ---------- account logo original (speed audit phase 2, 2026-12-20) -----
+    // The account keeps a small copy for lists and signing links; the original
+    // (≤ 80 KB, as before) lives here for printing. Managers write it with the
+    // account; whoever may open the account reads it. Emptied, never deleted.
+    match /logos/{accountId} {
+      function validLogo(d) {
+        return d.keys().hasOnly(['data', 'updatedAt', 'updatedBy'])
+          && (d.data == null || (d.data is bytes && d.data.size() <= 81920))
+          && touched(d);
+      }
+      allow get: if canAccess(accountId);
+      allow create, update: if validLogo(request.resource.data) && isManager();
+      allow delete: if false;
+    }
+
     // ---------- per-supplier document templates (owner decision 2026-10-17) --
     // One doc per account: { statement?, confirm?, voucher? }. Managers set
     // them; whoever may open the account reads them. Texts are plain text
